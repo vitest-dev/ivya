@@ -159,3 +159,18 @@ test('vitest components with specific test id', () => {
   )
   expect(asLocator('javascript', ivya.generateSelectorSimple(div))).toBe('page')
 })
+
+test('finds <search> by role, with and without a name', () => {
+  document.body.innerHTML = `
+    <search id="named" aria-label="example">Hello</search>
+    <search id="unnamed">World</search>
+  `
+  const named = document.querySelector('#named')
+  const unnamed = document.querySelector('#unnamed')
+  const ivya = Ivya.create({
+    browser: 'chromium',
+  })
+
+  expect(ivya.queryAllByRole('search')).toEqual([named, unnamed])
+  expect(ivya.queryAllByRole('search', { name: 'example' })).toEqual([named])
+})

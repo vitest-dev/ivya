@@ -219,6 +219,7 @@ const kImplicitRoleByTagName: {
   OUTPUT: () => 'status',
   P: () => 'paragraph',
   PROGRESS: () => 'progressbar',
+  SEARCH: () => 'search',
   SECTION: (e: Element) => (hasExplicitAccessibleName(e) ? 'region' : null),
   SELECT: (e: Element) =>
     e.hasAttribute('multiple') || (e as HTMLSelectElement).size > 1
