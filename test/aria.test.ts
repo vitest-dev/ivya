@@ -911,6 +911,11 @@ describe('basic', () => {
     `)
   })
 
+  test('search element has search role', () => {
+    const result = runPipeline('<search aria-label="Site"><input /></search>')
+    expect(result.rendered).toBe('- search "Site":\n  - textbox')
+  })
+
   test('section without aria-label has no role', () => {
     const result = runPipeline('<section>content</section>')
     expect(result.snapshot).toMatchInlineSnapshot(`
