@@ -14,20 +14,21 @@
  * limitations under the License.
  */
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/utils/isomorphic/locatorUtils.ts
+// copied without changes from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/isomorphic/locatorUtils.ts
 
 import { escapeForAttributeSelector, escapeForTextSelector } from './stringUtils'
 import { Ivya } from './ivya'
 
 export interface ByRoleOptions {
-  checked?: boolean
+  checked?: boolean | 'mixed'
+  description?: string | RegExp
   disabled?: boolean
   exact?: boolean
   expanded?: boolean
   includeHidden?: boolean
   level?: number
   name?: string | RegExp
-  pressed?: boolean
+  pressed?: boolean | 'mixed'
   selected?: boolean
 }
 
@@ -39,11 +40,22 @@ function getByAttributeTextSelector(
   return `internal:attr=[${attrName}=${escapeForAttributeSelector(text, options?.exact ?? Ivya.options.exact)}]`
 }
 
+// Multiple test id attribute names can be joined with a comma. Attribute names cannot contain commas.
+export function splitTestIdAttributeNames(testIdAttributeName: string): string[] {
+  return testIdAttributeName.split(',')
+}
+
+export function encodeTestIdAttributeName(testIdAttributeName: string): string {
+  return testIdAttributeName.includes(',')
+    ? JSON.stringify(testIdAttributeName)
+    : testIdAttributeName
+}
+
 export function getByTestIdSelector(
   testIdAttributeName: string,
   testId: string | RegExp
 ): string {
-  return `internal:testid=[${testIdAttributeName}=${escapeForAttributeSelector(testId, true)}]`
+  return `internal:testid=[${encodeTestIdAttributeName(testIdAttributeName)}=${escapeForAttributeSelector(testId, true)}]`
 }
 
 export function getByLabelSelector(
@@ -108,6 +120,15 @@ export function getByRoleSelector(
     props.push([
       'name',
       escapeForAttributeSelector(options.name, options.exact ?? Ivya.options.exact),
+    ])
+  }
+  if (options.description !== undefined) {
+    props.push([
+      'description',
+      escapeForAttributeSelector(
+        options.description,
+        options.exact ?? Ivya.options.exact
+      ),
     ])
   }
   if (options.pressed !== undefined) {

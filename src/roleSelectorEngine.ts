@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/server/injected/roleSelectorEngine.ts
+// copied without changes from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/roleSelectorEngine.ts
 
 import {
   type AttributeSelectorOperator,
@@ -25,8 +25,6 @@ import { normalizeWhiteSpace } from './stringUtils'
 import type { SelectorEngine, SelectorRoot } from '.'
 import { matchesAttributePart } from './selectorUtils'
 import {
-  beginAriaCaches,
-  endAriaCaches,
   getAriaChecked,
   getAriaDisabled,
   getAriaExpanded,
@@ -34,7 +32,8 @@ import {
   getAriaPressed,
   getAriaRole,
   getAriaSelected,
-  getElementAccessibleName,
+  getElementAccessibleDescription,
+  getElementAccessibleNameText,
   isElementHiddenForAria,
   kAriaCheckedRoles,
   kAriaExpandedRoles,
@@ -45,9 +44,12 @@ import {
 
 interface RoleEngineOptions {
   role: string
+  description?: string | RegExp
+  descriptionOp?: Exclude<AttributeSelectorOperator, '<truthy>'>
+  descriptionExact?: boolean
   name?: string | RegExp
-  nameOp?: '=' | '*=' | '|=' | '^=' | '$=' | '~='
-  exact?: boolean
+  nameOp?: Exclude<AttributeSelectorOperator, '<truthy>'>
+  nameExact?: boolean
   checked?: boolean | 'mixed'
   pressed?: boolean | 'mixed'
   selected?: boolean
@@ -65,6 +67,7 @@ const kSupportedAttributes = [
   'level',
   'disabled',
   'name',
+  'description',
   'include-hidden',
 ]
 kSupportedAttributes.sort()
@@ -166,7 +169,21 @@ function validateAttributes(
         }
         options.name = attr.value
         options.nameOp = attr.op
-        options.exact = attr.caseSensitive
+        options.nameExact = attr.caseSensitive
+        break
+      }
+      case 'description': {
+        if (attr.op === '<truthy>') {
+          throw new Error(`"description" attribute must have a value`)
+        }
+        if (typeof attr.value !== 'string' && !(attr.value instanceof RegExp)) {
+          throw new Error(
+            `"description" attribute must be a string or a regular expression`
+          )
+        }
+        options.description = attr.value
+        options.descriptionOp = attr.op
+        options.descriptionExact = attr.caseSensitive
         break
       }
       case 'include-hidden': {
@@ -237,13 +254,13 @@ function queryRole(
     if (options.name !== undefined) {
       // Always normalize whitespace in the accessible name.
       const accessibleName = normalizeWhiteSpace(
-        getElementAccessibleName(element, !!options.includeHidden)
+        getElementAccessibleNameText(element, !!options.includeHidden)
       )
       if (typeof options.name === 'string') {
         options.name = normalizeWhiteSpace(options.name)
       }
       // internal:role assumes that [name="foo"i] also means substring.
-      if (internal && !options.exact && options.nameOp === '=') {
+      if (internal && !options.nameExact && options.nameOp === '=') {
         options.nameOp = '*='
       }
       if (
@@ -252,7 +269,31 @@ function queryRole(
           jsonPath: [],
           op: options.nameOp || '=',
           value: options.name,
-          caseSensitive: !!options.exact,
+          caseSensitive: !!options.nameExact,
+        })
+      ) {
+        return
+      }
+    }
+    if (options.description !== undefined) {
+      // Always normalize whitespace in the accessible description.
+      const accessibleDescription = normalizeWhiteSpace(
+        getElementAccessibleDescription(element, !!options.includeHidden).text
+      )
+      if (typeof options.description === 'string') {
+        options.description = normalizeWhiteSpace(options.description)
+      }
+      // internal:role assumes that [description="foo"i] also means substring.
+      if (internal && !options.descriptionExact && options.descriptionOp === '=') {
+        options.descriptionOp = '*='
+      }
+      if (
+        !matchesAttributePart(accessibleDescription, {
+          name: '',
+          jsonPath: [],
+          op: options.descriptionOp || '=',
+          value: options.description,
+          caseSensitive: !!options.descriptionExact,
         })
       ) {
         return
@@ -288,12 +329,7 @@ export function createRoleEngine(internal: boolean): SelectorEngine {
         throw new Error(`Role must not be empty`)
       }
       const options = validateAttributes(parsed.attributes, role)
-      beginAriaCaches()
-      try {
-        return queryRole(scope, options, internal)
-      } finally {
-        endAriaCaches()
-      }
+      return queryRole(scope, options, internal)
     },
   }
 }

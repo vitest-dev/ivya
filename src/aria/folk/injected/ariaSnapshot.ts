@@ -95,7 +95,7 @@ export function generateAriaTree(rootElement: Element): aria.AriaNode {
     const treatAsBlock = display !== 'inline' || element.nodeName === 'BR' ? ' ' : ''
     if (treatAsBlock) ariaNode.children.push(treatAsBlock)
 
-    ariaNode.children.push(roleUtils.getPseudoContent(element, '::before'))
+    ariaNode.children.push(roleUtils.getCSSContent(element, '::before') || '')
     const assignedNodes =
       element.nodeName === 'SLOT' ? (element as HTMLSlotElement).assignedNodes() : []
     if (assignedNodes.length) {
@@ -117,7 +117,7 @@ export function generateAriaTree(rootElement: Element): aria.AriaNode {
 
     for (const child of ariaChildren) visit(ariaNode, child, parentElementVisible)
 
-    ariaNode.children.push(roleUtils.getPseudoContent(element, '::after'))
+    ariaNode.children.push(roleUtils.getCSSContent(element, '::after') || '')
 
     if (treatAsBlock) ariaNode.children.push(treatAsBlock)
 
@@ -155,7 +155,7 @@ function toAriaNode(element: Element): aria.AriaNode | null {
   if (!role || role === 'presentation' || role === 'none') return null
 
   const name = normalizeWhiteSpace(
-    roleUtils.getElementAccessibleName(element, false) || ''
+    roleUtils.getElementAccessibleNameText(element, false)
   )
 
   const result: aria.AriaNode = {
@@ -174,9 +174,7 @@ function toAriaNode(element: Element): aria.AriaNode | null {
     result.disabled = roleUtils.getAriaDisabled(element) || undefined
 
   if (roleUtils.kAriaExpandedRoles.includes(role)) {
-    const expanded = roleUtils.getAriaExpanded(element)
-    // ivya returns 'none' when aria-expanded is absent; normalize to undefined
-    result.expanded = expanded === 'none' ? undefined : expanded
+    result.expanded = roleUtils.getAriaExpanded(element)
   }
 
   if (roleUtils.kAriaLevelRoles.includes(role))

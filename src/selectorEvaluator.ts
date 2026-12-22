@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/server/injected/selectorEvaluator.ts
+// copied without changes from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/selectorEvaluator.ts
 
 import type {
   CSSComplexSelector,
@@ -61,24 +61,33 @@ export interface SelectorEngine {
 }
 
 type QueryCache = Map<any, { rest: any[]; result: any }[]>
+
 export class SelectorEvaluatorImpl implements SelectorEvaluator {
-  private _engines = new Map<string, SelectorEngine>()
-  private _cacheQueryCSS: QueryCache = new Map()
-  private _cacheMatches: QueryCache = new Map()
-  private _cacheQuery: QueryCache = new Map()
-  private _cacheMatchesSimple: QueryCache = new Map()
-  private _cacheMatchesParents: QueryCache = new Map()
-  private _cacheCallMatches: QueryCache = new Map()
-  private _cacheCallQuery: QueryCache = new Map()
-  private _cacheQuerySimple: QueryCache = new Map()
-  _cacheText = new Map<Element | ShadowRoot, ElementText>()
+  private _engines: Map<string, SelectorEngine>
+  private _cacheQueryCSS: QueryCache
+  private _cacheMatches: QueryCache
+  private _cacheQuery: QueryCache
+  private _cacheMatchesSimple: QueryCache
+  private _cacheMatchesParents: QueryCache
+  private _cacheCallMatches: QueryCache
+  private _cacheCallQuery: QueryCache
+  private _cacheQuerySimple: QueryCache
+  _cacheText: Map<Element | ShadowRoot, ElementText>
   private _scoreMap: Map<Element, number> | undefined
   private _retainCacheCounter = 0
 
-  constructor(extraEngines: Map<string, SelectorEngine>) {
-    for (const [name, engine] of extraEngines) {
-      this._engines.set(name, engine)
-    }
+  constructor() {
+    this._cacheText = new Map()
+    this._cacheQueryCSS = new Map()
+    this._cacheMatches = new Map()
+    this._cacheQuery = new Map()
+    this._cacheMatchesSimple = new Map()
+    this._cacheMatchesParents = new Map()
+    this._cacheCallMatches = new Map()
+    this._cacheCallQuery = new Map()
+    this._cacheQuerySimple = new Map()
+
+    this._engines = new Map()
     this._engines.set('not', notEngine)
     this._engines.set('is', isEngine)
     this._engines.set('where', isEngine)
@@ -754,7 +763,10 @@ const textMatchesEngine: SelectorEngine = {
       )
     }
     const re = new RegExp(args[0], args.length === 2 ? args[1] : undefined)
-    const matcher = (elementText: ElementText) => re.test(elementText.full)
+    const matcher = (elementText: ElementText) => {
+      re.lastIndex = 0
+      return re.test(elementText.full)
+    }
     return (
       elementMatchesText(
         (evaluator as SelectorEvaluatorImpl)._cacheText,

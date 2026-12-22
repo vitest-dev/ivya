@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/utils/isomorphic/stringUtils.ts
+// copied without changes from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/isomorphic/stringUtils.ts
 
 // NOTE: this function should not be used to escape any selectors.
 export function escapeWithQuotes(text: string, char: string = "'") {
@@ -29,7 +29,7 @@ export function escapeWithQuotes(text: string, char: string = "'") {
     return char + escapedText.replace(/"/g, '\\"') + char
   }
   if (char === '`') {
-    return char + escapedText.replace(/`/g, '`') + char
+    return char + escapedText.replace(/`/g, '\\`') + char
   }
   throw new Error('Invalid escape char')
 }
@@ -43,7 +43,7 @@ export function cssEscape(s: string): string {
 }
 
 export function quoteCSSAttributeValue(text: string): string {
-  return `"${cssEscape(text).replace(/\\ /g, ' ')}"`
+  return `"${text.replace(/["\\]/g, (char) => `\\${char}`)}"`
 }
 
 function cssEscapeOne(s: string, i: number): string {

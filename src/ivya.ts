@@ -15,10 +15,12 @@
  * limitations under the License.
  */
 
-// based on https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/server/injected/injectedScript.ts
+// based on https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/injectedScript.ts
 
 import { createRoleEngine } from './roleSelectorEngine'
+import { beginAriaCaches, endAriaCaches } from './roleUtils'
 import type {
+  AttributeSelectorPart,
   NestedSelectorBody,
   ParsedSelector,
   ParsedSelectorPart,
@@ -49,6 +51,7 @@ import {
   getByTestIdSelector,
   getByTextSelector,
   getByTitleSelector,
+  splitTestIdAttributeNames,
 } from './locatorUtils'
 
 export interface IvyaOptions {
@@ -83,7 +86,7 @@ export class Ivya {
   }
 
   private constructor() {
-    this._evaluator = new SelectorEvaluatorImpl(new Map())
+    this._evaluator = new SelectorEvaluatorImpl()
     this._engines = new Map()
     this._engines.set('xpath', XPathEngine)
     this._engines.set('xpath:light', XPathEngine)
@@ -130,8 +133,9 @@ export class Ivya {
       this._createInternalHasNotTextEngine()
     )
     this._engines.set('internal:attr', this._createNamedAttributeEngine())
-    this._engines.set('internal:testid', this._createNamedAttributeEngine())
+    this._engines.set('internal:testid', this._createTestIdEngine())
     this._engines.set('internal:role', createRoleEngine(true))
+    this._engines.set('internal:describe', this._createDescribeEngine())
   }
 
   queryLocatorSelector(
@@ -418,6 +422,7 @@ export class Ivya {
     }
 
     this._evaluator.begin()
+    beginAriaCaches()
     try {
       let roots = new Set<Element>([root as Element])
       for (const part of selector.parts) {
@@ -450,6 +455,7 @@ export class Ivya {
       }
       return [...roots]
     } finally {
+      endAriaCaches()
       this._evaluator.end()
     }
   }
@@ -588,16 +594,8 @@ export class Ivya {
       if (parsed.name || parsed.attributes.length !== 1) {
         throw new Error(`Malformed attribute selector: ${selector}`)
       }
-      const { name, value, caseSensitive } = parsed.attributes[0]
-      const lowerCaseValue = caseSensitive ? null : value.toLowerCase()
-      let matcher: (s: string) => boolean
-      if (value instanceof RegExp) {
-        matcher = (s) => !!s.match(value)
-      } else if (caseSensitive) {
-        matcher = (s) => s === value
-      } else {
-        matcher = (s) => s.toLowerCase().includes(lowerCaseValue!)
-      }
+      const { name } = parsed.attributes[0]
+      const matcher = createAttributeMatcher(parsed.attributes[0])
       const elements = this._evaluator._queryCSS(
         { scope: root as Document | Element, pierceShadow: true },
         `[${name}]`
@@ -607,14 +605,42 @@ export class Ivya {
     return { queryAll }
   }
 
+  private _createTestIdEngine(): SelectorEngine {
+    const queryAll = (root: SelectorRoot, selector: string): Element[] => {
+      const parsed = parseAttributeSelector(selector, true)
+      if (parsed.name || parsed.attributes.length !== 1) {
+        throw new Error(`Malformed test id selector: ${selector}`)
+      }
+      const names = splitTestIdAttributeNames(parsed.attributes[0].name)
+      const matcher = createAttributeMatcher(parsed.attributes[0])
+      const elements = this._evaluator._queryCSS(
+        { scope: root as Document | Element, pierceShadow: true },
+        names.map((name) => `[${name}]`).join(',')
+      )
+      return elements.filter((e) =>
+        names.some((name) => {
+          const actual = e.getAttribute(name)
+          return actual !== null && matcher(actual)
+        })
+      )
+    }
+    return { queryAll }
+  }
+
+  private _createDescribeEngine(): SelectorEngine {
+    const queryAll = (root: SelectorRoot): Element[] => {
+      return root.nodeType === 1 /* Node.ELEMENT_NODE */ ? [root as Element] : []
+    }
+    return { queryAll }
+  }
+
   private _createVisibleEngine(): SelectorEngine {
     const queryAll = (root: SelectorRoot, body: string) => {
       if (root.nodeType !== 1 /* Node.ELEMENT_NODE */) {
         return []
       }
-      return isElementVisible(root as Element) === Boolean(body)
-        ? [root as Element]
-        : []
+      const visible = body === 'true'
+      return isElementVisible(root as Element) === visible ? [root as Element] : []
     }
     return { queryAll }
   }
@@ -742,6 +768,23 @@ const autoClosingTags = new Set([
   'WBR',
 ])
 
+function createAttributeMatcher(
+  part: AttributeSelectorPart
+): (s: string) => boolean {
+  const { value, caseSensitive } = part
+  if (value instanceof RegExp) {
+    return (s) => {
+      value.lastIndex = 0
+      return !!s.match(value)
+    }
+  }
+  if (caseSensitive) {
+    return (s) => s === value
+  }
+  const lowerCaseValue = value.toLowerCase()
+  return (s) => s.toLowerCase().includes(lowerCaseValue)
+}
+
 function cssUnquote(s: string): string {
   // Trim quotes.
   s = s.substring(1, s.length - 1)
@@ -770,7 +813,10 @@ function createTextMatcher(
       selector.substring(lastSlash + 1)
     )
     return {
-      matcher: (elementText: ElementText) => re.test(elementText.full),
+      matcher: (elementText: ElementText) => {
+        re.lastIndex = 0
+        return re.test(elementText.full)
+      },
       kind: 'regex',
     }
   }

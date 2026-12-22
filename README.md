@@ -1,6 +1,6 @@
 # ivya
 
-`ivya` is a fork of Playwright's [locator resolution](https://github.com/microsoft/playwright/blob/71e614dc5ad667efdb4fe7c8f60e161aee3a94d8/packages/playwright-core/src/server/injected/injectedScript.ts). It is only available in the browser or browser-like environments.
+`ivya` is a fork of Playwright's [locator resolution](https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/injectedScript.ts). It is only available in the browser or browser-like environments.
 
 - Supports all Playwright selectors
 - Supports Shadow DOM

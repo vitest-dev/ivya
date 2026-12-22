@@ -41,11 +41,13 @@ test('file input', () => {
   })
 
   expect(ivya.generateSelectorSimple(input)).toMatchInlineSnapshot(
-    `"input[type="file"]"`
+    `"internal:role=button[name="Choose File"i]"`
   )
 
   input.id = 'test1'
-  expect(ivya.generateSelectorSimple(input)).toMatchInlineSnapshot(`"#test1"`)
+  expect(ivya.generateSelectorSimple(input)).toMatchInlineSnapshot(
+    `"internal:role=button[name="Choose File"i]"`
+  )
 
   input.dataset.testid = 'test2'
   expect(ivya.generateSelectorSimple(input)).toMatchInlineSnapshot(

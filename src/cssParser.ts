@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/utils/isomorphic/cssParser.ts
+// copied without changes from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/isomorphic/cssParser.ts
 
 import * as css from './cssTokenizer'
 
@@ -56,7 +56,7 @@ export function parseCSS(
       tokens.push(new css.EOFToken())
     }
   } catch (e: any) {
-    const newMessage = `${e.message} while parsing selector "${selector}"`
+    const newMessage = `${e.message} while parsing css selector "${selector}". Did you mean to CSS.escape it?`
     const index = (e.stack || '').indexOf(e.message)
     if (index !== -1) {
       e.stack =
@@ -88,7 +88,7 @@ export function parseCSS(
   })
   if (unsupportedToken) {
     throw new InvalidSelectorError(
-      `Unsupported token "${unsupportedToken.toSource()}" while parsing selector "${selector}"`
+      `Unsupported token "${unsupportedToken.toSource()}" while parsing css selector "${selector}". Did you mean to CSS.escape it?`
     )
   }
 
@@ -97,7 +97,7 @@ export function parseCSS(
 
   function unexpected() {
     return new InvalidSelectorError(
-      `Unexpected token "${tokens[pos].toSource()}" while parsing selector "${selector}"`
+      `Unexpected token "${tokens[pos].toSource()}" while parsing css selector "${selector}". Did you mean to CSS.escape it?`
     )
   }
 
@@ -299,7 +299,9 @@ export function parseCSS(
     throw unexpected()
   }
   if (result.some((arg) => typeof arg !== 'object' || !('simples' in arg))) {
-    throw new InvalidSelectorError(`Error while parsing selector "${selector}"`)
+    throw new InvalidSelectorError(
+      `Error while parsing css selector "${selector}". Did you mean to CSS.escape it?`
+    )
   }
   return { selector: result as CSSComplexSelector[], names: Array.from(names) }
 }
