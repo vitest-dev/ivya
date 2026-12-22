@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/server/injected/selectorUtils.ts
+// copied without changes from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/selectorUtils.ts
 
 import type { AttributeSelectorPart } from './selectorParser'
+import { getAssociatedLabels } from './domUtils'
 import { normalizeWhiteSpace } from './stringUtils'
 import { getAriaLabelledByElements } from './roleUtils'
 
@@ -33,6 +34,7 @@ export function matchesAttributePart(value: any, attr: AttributeSelectorPart) {
   }
   if (attr.op === '=') {
     if (attrValue instanceof RegExp) {
+      attrValue.lastIndex = 0
       return typeof objValue === 'string' && !!objValue.match(attrValue)
     }
     return objValue === attrValue
@@ -86,7 +88,7 @@ export function elementText(
       let currentImmediate = ''
       if (
         root instanceof HTMLInputElement &&
-        (root.type === 'submit' || root.type === 'button')
+        (root.type === 'submit' || root.type === 'button' || root.type === 'reset')
       ) {
         value = {
           full: root.value,
@@ -98,6 +100,8 @@ export function elementText(
           if (child.nodeType === Node.TEXT_NODE) {
             value.full += child.nodeValue || ''
             currentImmediate += child.nodeValue || ''
+          } else if (child.nodeType === Node.COMMENT_NODE) {
+            continue
           } else {
             if (currentImmediate) {
               value.immediate.push(currentImmediate)
@@ -151,10 +155,16 @@ export function elementMatchesText(
 
 export function getElementLabels(
   textCache: Map<Element | ShadowRoot, ElementText>,
-  element: Element
+  element: Element,
+  options?: { skipRefsInsideElement?: boolean }
 ): ElementText[] {
-  const labels = getAriaLabelledByElements(element)
+  let labels = getAriaLabelledByElements(element)
   if (labels) {
+    if (options?.skipRefsInsideElement) {
+      labels = labels.filter(
+        (label) => label !== element && !element.contains(label)
+      )
+    }
     return labels.map((label) => elementText(textCache, label))
   }
   const ariaLabel = element.getAttribute('aria-label')
@@ -168,19 +178,5 @@ export function getElementLabels(
     ]
   }
 
-  // https://html.spec.whatwg.org/multipage/forms.html#category-label
-  const isNonHiddenInput =
-    element.nodeName === 'INPUT' && (element as HTMLInputElement).type !== 'hidden'
-  if (
-    ['BUTTON', 'METER', 'OUTPUT', 'PROGRESS', 'SELECT', 'TEXTAREA'].includes(
-      element.nodeName
-    ) ||
-    isNonHiddenInput
-  ) {
-    const labels = (element as HTMLInputElement).labels
-    if (labels) {
-      return [...labels].map((label) => elementText(textCache, label))
-    }
-  }
-  return []
+  return getAssociatedLabels(element).map((label) => elementText(textCache, label))
 }

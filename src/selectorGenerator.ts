@@ -15,9 +15,10 @@
  * limitations under the License.
  */
 
-// copied from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/server/injected/selectorGenerator.ts
+// based on https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/selectorGenerator.ts
 // with some modifications (removed options that we are not using)
 
+import { splitTestIdAttributeNames } from './locatorUtils'
 import {
   cssEscape,
   escapeForAttributeSelector,
@@ -25,24 +26,34 @@ import {
   escapeRegExp,
   quoteCSSAttributeValue,
 } from './stringUtils'
-import { parentElementOrShadowHost } from './domUtils'
-import type { Ivya } from './ivya'
+
+import {
+  beginDOMCaches,
+  endDOMCaches,
+  isInsideScope,
+  parentElementOrShadowHost,
+} from './domUtils'
 import {
   beginAriaCaches,
   endAriaCaches,
   getAriaRole,
+  getElementAccessibleDescription,
   getElementAccessibleName,
 } from './roleUtils'
 import { elementText, getElementLabels } from './selectorUtils'
 
-interface SelectorToken {
+import type { Ivya } from './ivya'
+
+type SelectorToken = {
   engine: string
   selector: string
   score: number // Lower is better.
 }
 
-const cacheAllowText = new Map<Element, SelectorToken[] | null>()
-const cacheDisallowText = new Map<Element, SelectorToken[] | null>()
+type Cache = {
+  allowText: Map<Element, SelectorToken[] | null>
+  disallowText: Map<Element, SelectorToken[] | null>
+}
 
 const kTextScoreRange = 10
 const kExactPenalty = kTextScoreRange / 2
@@ -53,9 +64,9 @@ const kOtherTestIdScore = 2 // other data-test* attributes
 const kIframeByAttributeScore = 10
 
 const kBeginPenalizedScore = 50
-const kPlaceholderScore = 100
-const kLabelScore = 120
-const kRoleWithNameScore = 140
+const kRoleWithNameScore = 100
+const kPlaceholderScore = 120
+const kLabelScore = 140
 const kAltTextScore = 160
 const kTextScore = 180
 const kTitleScore = 200
@@ -75,8 +86,9 @@ const kCSSTagNameScore = 530
 const kNthScore = 10000
 const kCSSFallbackScore = 10000000
 
-export interface GenerateSelectorOptions {
+export type GenerateSelectorOptions = {
   testIdAttributeName: string
+  noText?: boolean // Do not use text of the target element in the generated selector.
 }
 
 export function generateSelector(
@@ -85,31 +97,25 @@ export function generateSelector(
   options: GenerateSelectorOptions
 ): string {
   injectedScript._evaluator.begin()
+  const cache: Cache = { allowText: new Map(), disallowText: new Map() }
   beginAriaCaches()
+  beginDOMCaches()
   try {
     const targetTokens =
-      generateSelectorFor(injectedScript, targetElement, options) ||
+      generateSelectorFor(cache, injectedScript, targetElement, options) ||
       cssFallback(injectedScript, targetElement, options)
     return joinTokens(targetTokens)
   } finally {
-    cacheAllowText.clear()
-    cacheDisallowText.clear()
+    endDOMCaches()
     endAriaCaches()
     injectedScript._evaluator.end()
   }
 }
 
-function filterRegexTokens(textCandidates: SelectorToken[][]): SelectorToken[][] {
-  // Filter out regex-based selectors for better performance.
-  return textCandidates.filter((c) => c[0].selector[0] !== '/')
-}
-
-type InternalOptions = GenerateSelectorOptions & {
-  noText?: boolean
-  noCSSId?: boolean
-}
+type InternalOptions = GenerateSelectorOptions & { isRecursive?: boolean }
 
 function generateSelectorFor(
+  cache: Cache,
   injectedScript: Ivya,
   targetElement: Element,
   options: InternalOptions
@@ -118,116 +124,118 @@ function generateSelectorFor(
     return [{ engine: 'css', selector: 'html', score: 1 }]
   }
 
-  const calculate = (
-    element: Element,
-    allowText: boolean
-  ): SelectorToken[] | null => {
-    const allowNthMatch = element === targetElement
-
-    let textCandidates = allowText
-      ? buildTextCandidates(injectedScript, element, element === targetElement)
-      : []
-    if (element !== targetElement) {
-      // Do not use regex for parent elements (for performance).
-      textCandidates = filterRegexTokens(textCandidates)
+  let result: SelectorToken[] | null = null
+  const updateResult = (candidate: SelectorToken[]) => {
+    if (!result || combineScores(candidate) < combineScores(result)) {
+      result = candidate
     }
-    const noTextCandidates = buildNoTextCandidates(
-      injectedScript,
-      element,
-      options
-    ).map((token) => [token])
+  }
 
-    // First check all text and non-text candidates for the element.
-    let result = chooseFirstSelector(
-      injectedScript,
-      targetElement.ownerDocument,
-      element,
-      [...textCandidates, ...noTextCandidates],
-      allowNthMatch
+  const candidates: { candidate: SelectorToken[]; isTextCandidate: boolean }[] = []
+  for (const candidate of buildTextCandidates(
+    injectedScript,
+    targetElement,
+    !options.isRecursive,
+    options
+  )) {
+    candidates.push({ candidate, isTextCandidate: true })
+  }
+  for (const token of buildNoTextCandidates(
+    injectedScript,
+    targetElement,
+    options
+  )) {
+    candidates.push({ candidate: [token], isTextCandidate: false })
+  }
+  candidates.sort((a, b) => combineScores(a.candidate) - combineScores(b.candidate))
+
+  for (const { candidate, isTextCandidate } of candidates) {
+    const elements = injectedScript.querySelectorAll(
+      injectedScript.parseSelector(joinTokens(candidate)),
+      targetElement.ownerDocument
     )
+    if (!elements.includes(targetElement)) {
+      // Somehow this selector just does not match the target. Oh well.
+      continue
+    }
 
-    // Do not use regex for chained selectors (for performance).
-    textCandidates = filterRegexTokens(textCandidates)
+    if (elements.length === 1) {
+      // Perfect strict match. All other candidates are strictly worse because they are sorted by score.
+      updateResult(candidate)
+      break
+    }
 
-    const checkWithText = (textCandidatesToUse: SelectorToken[][]) => {
-      // Use the deepest possible text selector - works pretty good and saves on compute time.
-      const allowParentText = allowText && !textCandidatesToUse.length
+    const index = elements.indexOf(targetElement)
+    if (index > 5) {
+      // Do not generate locators with nth=6 or worse.
+      continue
+    }
+    updateResult([
+      ...candidate,
+      { engine: 'nth', selector: String(index), score: kNthScore },
+    ])
 
-      const candidates = [...textCandidatesToUse, ...noTextCandidates].filter(
-        (c) => {
-          if (!result) {
-            return true
-          }
-          return combineScores(c) < combineScores(result)
-        }
+    if (options.isRecursive) {
+      // Limit nesting to two levels: parent >>> target.
+      continue
+    }
+
+    // Now try nested selectors: (best selector for parent) >>> (this candidate selector).
+    for (
+      let parent = parentElementOrShadowHost(targetElement);
+      parent;
+      parent = parentElementOrShadowHost(parent)
+    ) {
+      const filtered = elements.filter(
+        (e) => isInsideScope(parent, e) && e !== parent
       )
-
-      // This is best theoretically possible candidate from the current parent.
-      // We use the fact that widening the scope to grand-parent makes any selector
-      // even less likely to match.
-      let bestPossibleInParent: SelectorToken[] | null = candidates[0]
-      if (!bestPossibleInParent) {
-        return
-      }
-
-      for (
-        let parent = parentElementOrShadowHost(element);
-        parent;
-        parent = parentElementOrShadowHost(parent)
+      const newIndex = filtered.indexOf(targetElement)
+      if (
+        filtered.length > 5 ||
+        newIndex === -1 ||
+        (newIndex === index && filtered.length > 1)
       ) {
-        const parentTokens = calculateCached(parent, allowParentText)
-        if (!parentTokens) {
-          continue
-        }
-        // Even the best selector won't be too good - skip this parent.
-        if (
-          result &&
-          combineScores([...parentTokens, ...bestPossibleInParent]) >=
-            combineScores(result)
-        ) {
-          continue
-        }
-        // Update the best candidate that finds "element" in the "parent".
-        bestPossibleInParent = chooseFirstSelector(
-          injectedScript,
-          parent,
-          element,
-          candidates,
-          allowNthMatch
-        )
-        if (!bestPossibleInParent) {
-          return
-        }
-        const combined = [...parentTokens, ...bestPossibleInParent]
-        if (!result || combineScores(combined) < combineScores(result)) {
-          result = combined
-        }
+        // Filtering to this parent is not an improvement - do not generate selector for parent.
+        continue
       }
-    }
 
-    checkWithText(textCandidates)
-    // Allow skipping text on the target element, and using text on one of the parents.
-    if (element === targetElement && textCandidates.length) {
-      checkWithText([])
-    }
+      const inParent =
+        filtered.length === 1
+          ? candidate
+          : [
+              ...candidate,
+              { engine: 'nth', selector: String(newIndex), score: kNthScore },
+            ]
+      const idealSelectorForParent = { engine: '', selector: '', score: 1 } // Best theoretical score we could achieve for the parent.
+      if (
+        result &&
+        combineScores([idealSelectorForParent, ...inParent]) >= combineScores(result)
+      ) {
+        // It is impossible to generate a better scoring selector through this parent.
+        continue
+      }
 
-    return result
+      // Do not allow text in parent selector when using text in the target selector.
+      const noText = !!options.noText || isTextCandidate
+      const cacheMap = noText ? cache.disallowText : cache.allowText
+      let parentTokens = cacheMap.get(parent)
+      if (parentTokens === undefined) {
+        parentTokens =
+          generateSelectorFor(cache, injectedScript, parent, {
+            ...options,
+            isRecursive: true,
+            noText,
+          }) || cssFallback(injectedScript, parent, options)
+        cacheMap.set(parent, parentTokens)
+      }
+      if (!parentTokens) {
+        continue
+      }
+
+      updateResult([...parentTokens, ...inParent])
+    }
   }
-
-  const calculateCached = (
-    element: Element,
-    allowText: boolean
-  ): SelectorToken[] | null => {
-    const cache = allowText ? cacheAllowText : cacheDisallowText
-    let value = cache.get(element)
-    if (value === undefined) {
-      value = calculate(element, allowText)
-      cache.set(element, value)
-    }
-    return value
-  }
-
-  return calculate(targetElement, !options.noText)
+  return result
 }
 
 function buildNoTextCandidates(
@@ -236,12 +244,12 @@ function buildNoTextCandidates(
   options: InternalOptions
 ): SelectorToken[] {
   const candidates: SelectorToken[] = []
+  const testIdAttributeNames = splitTestIdAttributeNames(options.testIdAttributeName)
 
   // CSS selectors are applicable to elements via locator() and iframes via frameLocator().
-  // eslint-disable-next-line no-lone-blocks
   {
     for (const attr of ['data-testid', 'data-test-id', 'data-test']) {
-      if (attr !== options.testIdAttributeName && element.getAttribute(attr)) {
+      if (!testIdAttributeNames.includes(attr) && element.getAttribute(attr)) {
         candidates.push({
           engine: 'css',
           selector: `[${attr}=${quoteCSSAttributeValue(element.getAttribute(attr)!)}]`,
@@ -250,42 +258,42 @@ function buildNoTextCandidates(
       }
     }
 
-    if (!options.noCSSId) {
-      const idAttr = element.getAttribute('id')
-      if (idAttr && !isGuidLike(idAttr)) {
-        candidates.push({
-          engine: 'css',
-          selector: makeSelectorForId(idAttr),
-          score: kCSSIdScore,
-        })
-      }
+    const idAttr = element.getAttribute('id')
+    if (idAttr && !isGuidLike(idAttr)) {
+      candidates.push({
+        engine: 'css',
+        selector: makeSelectorForId(idAttr),
+        score: kCSSIdScore,
+      })
     }
 
     candidates.push({
       engine: 'css',
-      selector: cssEscape(element.nodeName.toLowerCase()),
+      selector: escapeNodeName(element),
       score: kCSSTagNameScore,
     })
   }
 
-  if (element.nodeName === 'IFRAME') {
+  if (element.nodeName === 'IFRAME' || element.nodeName === 'FRAME') {
     for (const attribute of ['name', 'title']) {
       if (element.getAttribute(attribute)) {
         candidates.push({
           engine: 'css',
-          selector: `${cssEscape(element.nodeName.toLowerCase())}[${attribute}=${quoteCSSAttributeValue(element.getAttribute(attribute)!)}]`,
+          selector: `${escapeNodeName(element)}[${attribute}=${quoteCSSAttributeValue(element.getAttribute(attribute)!)}]`,
           score: kIframeByAttributeScore,
         })
       }
     }
 
     // Locate by testId via CSS selector.
-    if (element.getAttribute(options.testIdAttributeName)) {
-      candidates.push({
-        engine: 'css',
-        selector: `[${options.testIdAttributeName}=${quoteCSSAttributeValue(element.getAttribute(options.testIdAttributeName)!)}]`,
-        score: kTestIdScore,
-      })
+    for (const testIdAttr of testIdAttributeNames) {
+      if (element.getAttribute(testIdAttr)) {
+        candidates.push({
+          engine: 'css',
+          selector: `[${testIdAttr}=${quoteCSSAttributeValue(element.getAttribute(testIdAttr)!)}]`,
+          score: kTestIdScore,
+        })
+      }
     }
 
     penalizeScoreForLength([candidates])
@@ -293,12 +301,14 @@ function buildNoTextCandidates(
   }
 
   // Everything below is not applicable to iframes (getBy* methods).
-  if (element.getAttribute(options.testIdAttributeName)) {
-    candidates.push({
-      engine: 'internal:testid',
-      selector: `[${options.testIdAttributeName}=${escapeForAttributeSelector(element.getAttribute(options.testIdAttributeName)!, true)}]`,
-      score: kTestIdScore,
-    })
+  for (const testIdAttr of testIdAttributeNames) {
+    if (element.getAttribute(testIdAttr)) {
+      candidates.push({
+        engine: 'internal:testid',
+        selector: `[${testIdAttr}=${escapeForAttributeSelector(element.getAttribute(testIdAttr)!, true)}]`,
+        score: kTestIdScore,
+      })
+    }
   }
 
   if (element.nodeName === 'INPUT' || element.nodeName === 'TEXTAREA') {
@@ -313,13 +323,15 @@ function buildNoTextCandidates(
         candidates.push({
           engine: 'internal:attr',
           selector: `[placeholder=${escapeForAttributeSelector(alternative.text, false)}]`,
-          score: kPlaceholderScore - alternative.scoreBouns,
+          score: kPlaceholderScore - alternative.scoreBonus,
         })
       }
     }
   }
 
-  const labels = getElementLabels(injectedScript._evaluator._cacheText, element)
+  const labels = getElementLabels(injectedScript._evaluator._cacheText, element, {
+    skipRefsInsideElement: options.noText,
+  })
   for (const label of labels) {
     const labelText = label.normalized
     candidates.push({
@@ -331,7 +343,7 @@ function buildNoTextCandidates(
       candidates.push({
         engine: 'internal:label',
         selector: escapeForTextSelector(alternative.text, false),
-        score: kLabelScore - alternative.scoreBouns,
+        score: kLabelScore - alternative.scoreBonus,
       })
     }
   }
@@ -366,7 +378,7 @@ function buildNoTextCandidates(
   ) {
     candidates.push({
       engine: 'css',
-      selector: `${cssEscape(element.nodeName.toLowerCase())}[name=${quoteCSSAttributeValue(element.getAttribute('name')!)}]`,
+      selector: `${escapeNodeName(element)}[name=${quoteCSSAttributeValue(element.getAttribute('name')!)}]`,
       score: kCSSInputTypeNameScore,
     })
   }
@@ -378,7 +390,7 @@ function buildNoTextCandidates(
     if (element.getAttribute('type')) {
       candidates.push({
         engine: 'css',
-        selector: `${cssEscape(element.nodeName.toLowerCase())}[type=${quoteCSSAttributeValue(element.getAttribute('type')!)}]`,
+        selector: `${escapeNodeName(element)}[type=${quoteCSSAttributeValue(element.getAttribute('type')!)}]`,
         score: kCSSInputTypeNameScore,
       })
     }
@@ -390,7 +402,7 @@ function buildNoTextCandidates(
   ) {
     candidates.push({
       engine: 'css',
-      selector: cssEscape(element.nodeName.toLowerCase()),
+      selector: escapeNodeName(element),
       score: kCSSInputTypeNameScore + 1,
     })
   }
@@ -402,56 +414,61 @@ function buildNoTextCandidates(
 function buildTextCandidates(
   injectedScript: Ivya,
   element: Element,
-  isTargetNode: boolean
+  isTargetNode: boolean,
+  options: InternalOptions
 ): SelectorToken[][] {
   if (element.nodeName === 'SELECT') {
     return []
   }
   const candidates: SelectorToken[][] = []
 
-  const title = element.getAttribute('title')
-  if (title) {
-    candidates.push([
-      {
-        engine: 'internal:attr',
-        selector: `[title=${escapeForAttributeSelector(title, true)}]`,
-        score: kTitleScoreExact,
-      },
-    ])
-    for (const alternative of suitableTextAlternatives(title)) {
+  if (!options.noText) {
+    const title = element.getAttribute('title')
+    if (title) {
       candidates.push([
         {
           engine: 'internal:attr',
-          selector: `[title=${escapeForAttributeSelector(alternative.text, false)}]`,
-          score: kTitleScore - alternative.scoreBouns,
+          selector: `[title=${escapeForAttributeSelector(title, true)}]`,
+          score: kTitleScoreExact,
         },
       ])
+      for (const alternative of suitableTextAlternatives(title)) {
+        candidates.push([
+          {
+            engine: 'internal:attr',
+            selector: `[title=${escapeForAttributeSelector(alternative.text, false)}]`,
+            score: kTitleScore - alternative.scoreBonus,
+          },
+        ])
+      }
     }
-  }
 
-  const alt = element.getAttribute('alt')
-  if (alt && ['APPLET', 'AREA', 'IMG', 'INPUT'].includes(element.nodeName)) {
-    candidates.push([
-      {
-        engine: 'internal:attr',
-        selector: `[alt=${escapeForAttributeSelector(alt, true)}]`,
-        score: kAltTextScoreExact,
-      },
-    ])
-    for (const alternative of suitableTextAlternatives(alt)) {
+    const alt = element.getAttribute('alt')
+    if (alt && ['APPLET', 'AREA', 'IMG', 'INPUT'].includes(element.nodeName)) {
       candidates.push([
         {
           engine: 'internal:attr',
-          selector: `[alt=${escapeForAttributeSelector(alternative.text, false)}]`,
-          score: kAltTextScore - alternative.scoreBouns,
+          selector: `[alt=${escapeForAttributeSelector(alt, true)}]`,
+          score: kAltTextScoreExact,
         },
       ])
+      for (const alternative of suitableTextAlternatives(alt)) {
+        candidates.push([
+          {
+            engine: 'internal:attr',
+            selector: `[alt=${escapeForAttributeSelector(alternative.text, false)}]`,
+            score: kAltTextScore - alternative.scoreBonus,
+          },
+        ])
+      }
     }
   }
 
-  const text = elementText(injectedScript._evaluator._cacheText, element).normalized
+  const text = options.noText
+    ? ''
+    : elementText(injectedScript._evaluator._cacheText, element).normalized
+  const textAlternatives = text ? suitableTextAlternatives(text) : []
   if (text) {
-    const alternatives = suitableTextAlternatives(text)
     if (isTargetNode) {
       if (text.length <= 80) {
         candidates.push([
@@ -462,33 +479,34 @@ function buildTextCandidates(
           },
         ])
       }
-      for (const alternative of alternatives) {
+      for (const alternative of textAlternatives) {
         candidates.push([
           {
             engine: 'internal:text',
             selector: escapeForTextSelector(alternative.text, false),
-            score: kTextScore - alternative.scoreBouns,
+            score: kTextScore - alternative.scoreBonus,
           },
         ])
       }
     }
     const cssToken: SelectorToken = {
       engine: 'css',
-      selector: cssEscape(element.nodeName.toLowerCase()),
+      selector: escapeNodeName(element),
       score: kCSSTagNameScore,
     }
-    for (const alternative of alternatives) {
+    for (const alternative of textAlternatives) {
       candidates.push([
         cssToken,
         {
           engine: 'internal:has-text',
           selector: escapeForTextSelector(alternative.text, false),
-          score: kTextScore - alternative.scoreBouns,
+          score: kTextScore - alternative.scoreBonus,
         },
       ])
     }
-    if (text.length <= 80) {
-      const re = new RegExp(`^${escapeRegExp(text)}$`)
+    if (isTargetNode && text.length <= 80) {
+      // Do not use regex for parent elements (for performance).
+      const re = new RegExp('^' + escapeRegExp(text) + '$')
       candidates.push([
         cssToken,
         {
@@ -502,21 +520,83 @@ function buildTextCandidates(
 
   const ariaRole = getAriaRole(element)
   if (ariaRole && !['none', 'presentation'].includes(ariaRole)) {
-    const ariaName = getElementAccessibleName(element, false)
-    if (ariaName) {
-      candidates.push([
-        {
-          engine: 'internal:role',
-          selector: `${ariaRole}[name=${escapeForAttributeSelector(ariaName, true)}]`,
-          score: kRoleWithNameScoreExact,
-        },
-      ])
+    const accessibleName = getElementAccessibleName(element, false)
+    const ariaName =
+      options.noText && accessibleName.derivedFromContent ? '' : accessibleName.text
+    const accessibleDescription = getElementAccessibleDescription(element, false)
+    const ariaDescription =
+      options.noText && accessibleDescription.derivedFromContent
+        ? ''
+        : accessibleDescription.text
+    // \p{Co} means "Private Use" characters - these are often used for icon fonts and make for bad locators.
+    if (ariaName && !ariaName.match(/^\p{Co}+$/u)) {
+      const roleToken = {
+        engine: 'internal:role',
+        selector: `${ariaRole}[name=${escapeForAttributeSelector(ariaName, true)}]`,
+        score: kRoleWithNameScoreExact,
+      }
+      candidates.push([roleToken])
       for (const alternative of suitableTextAlternatives(ariaName)) {
         candidates.push([
           {
             engine: 'internal:role',
             selector: `${ariaRole}[name=${escapeForAttributeSelector(alternative.text, false)}]`,
-            score: kRoleWithNameScore - alternative.scoreBouns,
+            score: kRoleWithNameScore - alternative.scoreBonus,
+          },
+        ])
+      }
+      if (ariaDescription) {
+        candidates.push([
+          {
+            engine: 'internal:role',
+            selector: `${ariaRole}[name=${escapeForAttributeSelector(ariaName, true)}][description=${escapeForAttributeSelector(ariaDescription, true)}]`,
+            score: kRoleWithNameScoreExact + 1,
+          },
+        ])
+        for (const alternative of suitableTextAlternatives(ariaName)) {
+          candidates.push([
+            {
+              engine: 'internal:role',
+              selector: `${ariaRole}[name=${escapeForAttributeSelector(alternative.text, false)}][description=${escapeForAttributeSelector(ariaDescription, false)}]`,
+              score: kRoleWithNameScore - alternative.scoreBonus + 1,
+            },
+          ])
+        }
+      }
+    } else {
+      const roleToken = {
+        engine: 'internal:role',
+        selector: `${ariaRole}`,
+        score: kRoleWithoutNameScore,
+      }
+      if (ariaDescription) {
+        candidates.push([
+          {
+            engine: 'internal:role',
+            selector: `${ariaRole}[description=${escapeForAttributeSelector(ariaDescription, true)}]`,
+            score: kRoleWithoutNameScore + 1,
+          },
+        ])
+      }
+      for (const alternative of textAlternatives) {
+        candidates.push([
+          roleToken,
+          {
+            engine: 'internal:has-text',
+            selector: escapeForTextSelector(alternative.text, false),
+            score: kTextScore - alternative.scoreBonus,
+          },
+        ])
+      }
+      if (!options.noText && isTargetNode && text.length <= 80) {
+        // Do not use regex for parent elements (for performance).
+        const re = new RegExp('^' + escapeRegExp(text) + '$')
+        candidates.push([
+          roleToken,
+          {
+            engine: 'internal:has-text',
+            selector: escapeForTextSelector(re, false),
+            score: kTextScoreRegex,
           },
         ])
       }
@@ -528,7 +608,9 @@ function buildTextCandidates(
 }
 
 function makeSelectorForId(id: string) {
-  return /^[a-z][\w\-]+$/i.test(id) ? `#${id}` : `[id="${cssEscape(id)}"]`
+  return /^[a-zA-Z][a-zA-Z0-9\-\_]+$/.test(id)
+    ? '#' + id
+    : `[id=${quoteCSSAttributeValue(id)}]`
 }
 
 function cssFallback(
@@ -570,12 +652,10 @@ function cssFallback(
     element && element !== root;
     element = parentElementOrShadowHost(element)
   ) {
-    const nodeName = element.nodeName.toLowerCase()
-
     let bestTokenForLevel: string = ''
 
     // Element ID is the strongest signal, use it.
-    if (element.id && !options.noCSSId) {
+    if (element.id) {
       const token = makeSelectorForId(element.id)
       const selector = uniqueCSSSelector(token)
       if (selector) {
@@ -587,9 +667,9 @@ function cssFallback(
     const parent = element.parentNode as Element | ShadowRoot
 
     // Combine class names until unique.
-    const classes = [...element.classList]
+    const classes = [...element.classList].map(cssEscape)
     for (let i = 0; i < classes.length; ++i) {
-      const token = `.${cssEscape(classes.slice(0, i + 1).join('.'))}`
+      const token = '.' + classes.slice(0, i + 1).join('.')
       const selector = uniqueCSSSelector(token)
       if (selector) {
         return makeStrict(selector)
@@ -606,13 +686,14 @@ function cssFallback(
     // Ordinal is the weakest signal.
     if (parent) {
       const siblings = [...parent.children]
+      const nodeName = element.nodeName
       const sameTagSiblings = siblings.filter(
-        (sibling) => sibling.nodeName.toLowerCase() === nodeName
+        (sibling) => sibling.nodeName === nodeName
       )
       const token =
         sameTagSiblings.indexOf(element) === 0
-          ? cssEscape(nodeName)
-          : `${cssEscape(nodeName)}:nth-child(${1 + siblings.indexOf(element)})`
+          ? escapeNodeName(element)
+          : `${escapeNodeName(element)}:nth-child(${1 + siblings.indexOf(element)})`
       const selector = uniqueCSSSelector(token)
       if (selector) {
         return makeStrict(selector)
@@ -621,11 +702,11 @@ function cssFallback(
         bestTokenForLevel = token
       }
     } else if (!bestTokenForLevel) {
-      bestTokenForLevel = cssEscape(nodeName)
+      bestTokenForLevel = escapeNodeName(element)
     }
     tokens.unshift(bestTokenForLevel)
   }
-  return makeStrict(uniqueCSSSelector()!)
+  return makeStrict(tokens.join(' > '))
 }
 
 function penalizeScoreForLength(groups: SelectorToken[][]) {
@@ -668,44 +749,6 @@ function combineScores(tokens: SelectorToken[]): number {
   return score
 }
 
-function chooseFirstSelector(
-  injectedScript: Ivya,
-  scope: Element | Document,
-  targetElement: Element,
-  selectors: SelectorToken[][],
-  allowNthMatch: boolean
-): SelectorToken[] | null {
-  const joined = selectors.map((tokens) => ({
-    tokens,
-    score: combineScores(tokens),
-  }))
-  joined.sort((a, b) => a.score - b.score)
-
-  let bestWithIndex: SelectorToken[] | null = null
-  for (const { tokens } of joined) {
-    const parsedSelector = injectedScript.parseSelector(joinTokens(tokens))
-    const result = injectedScript.querySelectorAll(parsedSelector, scope)
-    if (result[0] === targetElement && result.length === 1) {
-      // We are the only match - found the best selector.
-      return tokens
-    }
-
-    // Otherwise, perhaps we can use nth=?
-    const index = result.indexOf(targetElement)
-    if (!allowNthMatch || bestWithIndex || index === -1 || result.length > 5) {
-      continue
-    }
-
-    const nth: SelectorToken = {
-      engine: 'nth',
-      selector: String(index),
-      score: kNthScore,
-    }
-    bestWithIndex = [...tokens, nth]
-  }
-  return bestWithIndex
-}
-
 function isGuidLike(id: string): boolean {
   let lastCharacterType: 'lower' | 'upper' | 'digit' | 'other' | undefined
   let transitionCount = 0
@@ -744,7 +787,7 @@ function trimWordBoundary(text: string, maxLength: number) {
   }
   text = text.substring(0, maxLength)
   // Find last word boundary in the text.
-  const match = text.match(/^(.*)\b(.+)$/)
+  const match = text.match(/^(.*)\b(.+?)$/)
   if (!match) {
     return ''
   }
@@ -752,7 +795,7 @@ function trimWordBoundary(text: string, maxLength: number) {
 }
 
 function suitableTextAlternatives(text: string) {
-  let result: { text: string; scoreBouns: number }[] = []
+  let result: { text: string; scoreBonus: number }[] = []
 
   {
     const match = text.match(/^([\d.,]+)[^.,\w]/)
@@ -762,7 +805,7 @@ function suitableTextAlternatives(text: string) {
         text.substring(leadingNumberLength).trimStart(),
         80
       )
-      result.push({ text: alt, scoreBouns: alt.length <= 30 ? 2 : 1 })
+      result.push({ text: alt, scoreBonus: alt.length <= 30 ? 2 : 1 })
     }
   }
 
@@ -774,21 +817,26 @@ function suitableTextAlternatives(text: string) {
         text.substring(0, text.length - trailingNumberLength).trimEnd(),
         80
       )
-      result.push({ text: alt, scoreBouns: alt.length <= 30 ? 2 : 1 })
+      result.push({ text: alt, scoreBonus: alt.length <= 30 ? 2 : 1 })
     }
   }
 
   if (text.length <= 30) {
-    result.push({ text, scoreBouns: 0 })
+    result.push({ text, scoreBonus: 0 })
   } else {
-    result.push({ text: trimWordBoundary(text, 80), scoreBouns: 0 })
-    result.push({ text: trimWordBoundary(text, 30), scoreBouns: 1 })
+    result.push({ text: trimWordBoundary(text, 80), scoreBonus: 0 })
+    result.push({ text: trimWordBoundary(text, 30), scoreBonus: 1 })
   }
 
   result = result.filter((r) => r.text)
   if (!result.length) {
-    result.push({ text: text.substring(0, 80), scoreBouns: 0 })
+    result.push({ text: text.substring(0, 80), scoreBonus: 0 })
   }
 
   return result
+}
+
+function escapeNodeName(node: Node): string {
+  // We are escaping it for document.querySelectorAll, not for usage in CSS file.
+  return node.nodeName.toLocaleLowerCase().replace(/[:\.]/g, (char) => '\\' + char)
 }

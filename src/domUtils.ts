@@ -16,7 +16,7 @@
 
 import { Ivya } from './ivya'
 
-// copied without changes from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/server/injected/domUtils.ts
+// based on https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/domUtils.ts
 
 export function isInsideScope(scope: Node, element: Element | undefined): boolean {
   while (element) {
@@ -58,6 +58,56 @@ export function enclosingShadowRootOrDocument(
   }
 }
 
+const kLabelableTagNames = [
+  'BUTTON',
+  'INPUT',
+  'METER',
+  'OUTPUT',
+  'PROGRESS',
+  'SELECT',
+  'TEXTAREA',
+]
+
+export function getAssociatedLabels(element: Element): HTMLLabelElement[] {
+  // https://html.spec.whatwg.org/multipage/forms.html#category-label
+  const tagName = elementSafeTagName(element)
+  if (kLabelableTagNames.includes(tagName)) {
+    if (tagName === 'INPUT' && (element as HTMLInputElement).type === 'hidden') {
+      return []
+    }
+    if (!cacheLabelsByControl) {
+      return [...((element as HTMLInputElement).labels || [])]
+    }
+  } else if (!tagName.includes('-')) {
+    return []
+  }
+
+  // Custom elements expose labels only through ElementInternals. Read the association from the labels instead.
+  const root = element.getRootNode() as Document | DocumentFragment | Element
+  let labelsByControl = cacheLabelsByControl?.get(root)
+  if (!labelsByControl) {
+    labelsByControl = new Map()
+    const allLabels = [...root.querySelectorAll('label')]
+    if (root instanceof HTMLLabelElement) {
+      allLabels.unshift(root)
+    }
+    for (const label of allLabels) {
+      const control = label.control
+      if (!control) {
+        continue
+      }
+      let labels = labelsByControl.get(control)
+      if (!labels) {
+        labels = []
+        labelsByControl.set(control, labels)
+      }
+      labels.push(label)
+    }
+    cacheLabelsByControl?.set(root, labelsByControl)
+  }
+  return labelsByControl.get(element) || []
+}
+
 function enclosingShadowHost(element: Element): Element | undefined {
   while (element.parentElement) {
     element = element.parentElement
@@ -68,10 +118,14 @@ function enclosingShadowHost(element: Element): Element | undefined {
 // Assumption: if scope is provided, element must be inside scope's subtree.
 export function closestCrossShadow(
   element: Element | undefined,
-  css: string
+  css: string,
+  scope?: Document | Element
 ): Element | undefined {
   while (element) {
     const closest = element.closest(css)
+    if (scope && closest !== scope && closest?.contains(scope)) {
+      return
+    }
     if (closest) {
       return closest
     }
@@ -83,12 +137,37 @@ export function getElementComputedStyle(
   element: Element,
   pseudo?: string
 ): CSSStyleDeclaration | undefined {
-  return element.ownerDocument && element.ownerDocument.defaultView
-    ? element.ownerDocument.defaultView.getComputedStyle(element, pseudo)
-    : undefined
+  const cache =
+    pseudo === '::before'
+      ? cacheStyleBefore
+      : pseudo === '::after'
+        ? cacheStyleAfter
+        : cacheStyle
+  if (cache && cache.has(element)) {
+    return cache.get(element)
+  }
+  const style =
+    element.ownerDocument && element.ownerDocument.defaultView
+      ? element.ownerDocument.defaultView.getComputedStyle(element, pseudo)
+      : undefined
+  cache?.set(element, style)
+  return style
 }
 
 export function isElementStyleVisibilityVisible(
+  element: Element,
+  style?: CSSStyleDeclaration
+): boolean {
+  const cached = cacheStyleVisibility?.get(element)
+  if (cached !== undefined) {
+    return cached
+  }
+  const result = computeElementStyleVisibilityVisible(element, style)
+  cacheStyleVisibility?.set(element, result)
+  return result
+}
+
+function computeElementStyleVisibilityVisible(
   element: Element,
   style?: CSSStyleDeclaration
 ): boolean {
@@ -99,15 +178,9 @@ export function isElementStyleVisibilityVisible(
   // Element.checkVisibility checks for content-visibility and also looks at
   // styles up the flat tree including user-agent ShadowRoots, such as the
   // details element for example.
-  // All the browser implement it, but WebKit has a bug which prevents us from using it:
-  // https://bugs.webkit.org/show_bug.cgi?id=264733
-  // @ts-expect-error explained above
-  if (Element.prototype.checkVisibility && Ivya.options.browser !== 'webkit') {
-    if (!element.checkVisibility()) {
-      return false
-    }
-  } else {
-    // Manual workaround for WebKit that does not have checkVisibility.
+  // DIVERGENCE(playwright): browser-like environments (e.g. jsdom) do not implement
+  // checkVisibility, so keep a manual fallback for closed <details>.
+  if (!Element.prototype.checkVisibility) {
     const detailsOrSummary = element.closest('details,summary')
     if (
       detailsOrSummary !== element &&
@@ -116,6 +189,12 @@ export function isElementStyleVisibilityVisible(
     ) {
       return false
     }
+  } else if (
+    // Use the prototype because named form controls can override the method.
+    !Element.prototype.checkVisibility.call(element) &&
+    !isWebKitListBoxOptionVisible(element, style)
+  ) {
+    return false
   }
   if (style.visibility !== 'visible') {
     return false
@@ -123,12 +202,41 @@ export function isElementStyleVisibilityVisible(
   return true
 }
 
-export function isElementVisible(element: Element): boolean {
+export function isListBoxSelect(select: HTMLSelectElement): boolean {
+  return select.multiple || select.size > 1
+}
+
+// WebKit does not create renderers for list box options, so checkVisibility() returns false for them.
+function isWebKitListBoxOptionVisible(
+  element: Element,
+  style: CSSStyleDeclaration
+): boolean {
+  if (
+    Ivya.options.browser !== 'webkit' ||
+    element.nodeName !== 'OPTION' ||
+    style.display === 'none'
+  ) {
+    return false
+  }
+  const select = element.closest('select')
+  if (!select || !isListBoxSelect(select)) {
+    return false
+  }
+  for (let e = element.parentElement; e && e !== select; e = e.parentElement) {
+    if (getElementComputedStyle(e)?.display === 'none') {
+      return false
+    }
+  }
+  return isElementStyleVisibilityVisible(select)
+}
+
+export function computeBox(element: Element) {
   // Note: this logic should be similar to waitForDisplayedAtStablePosition() to avoid surprises.
   const style = getElementComputedStyle(element)
   if (!style) {
-    return true
+    return { visible: true, inline: false }
   }
+  const cursor = style.cursor
   if (style.display === 'contents') {
     // display:contents is not rendered itself, but its child nodes are.
     for (let child = element.firstChild; child; child = child.nextSibling) {
@@ -136,33 +244,62 @@ export function isElementVisible(element: Element): boolean {
         child.nodeType === 1 /* Node.ELEMENT_NODE */ &&
         isElementVisible(child as Element)
       ) {
-        return true
+        return { visible: true, inline: false, cursor }
       }
       if (
         child.nodeType === 3 /* Node.TEXT_NODE */ &&
         isVisibleTextNode(child as Text)
       ) {
-        return true
+        return { visible: true, inline: true, cursor }
       }
     }
-    return false
+    return { visible: false, inline: false, cursor }
   }
   if (!isElementStyleVisibilityVisible(element, style)) {
-    return false
+    return { cursor, visible: false, inline: false }
   }
   const rect = element.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0
+  return {
+    cursor,
+    visible: rect.width > 0 && rect.height > 0,
+    inline: style.display === 'inline',
+  }
 }
+
+export function isElementVisible(element: Element): boolean {
+  return computeBox(element).visible
+}
+
+const kTextNodeRange = Symbol('playwrightTextNodeRange')
 
 export function isVisibleTextNode(node: Text) {
   // https://stackoverflow.com/questions/1461059/is-there-an-equivalent-to-getboundingclientrect-for-text-nodes
-  const range = node.ownerDocument.createRange()
+  // Reuse a single range per document. Browsers update every live range upon each DOM mutation
+  // until the range is garbage collected, so creating a range per text node slows the page down.
+  const document = node.ownerDocument as Document & { [kTextNodeRange]?: Range }
+  const range = (document[kTextNodeRange] ??= document.createRange())
   range.selectNode(node)
   const rect = range.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0
+  const result = rect.width > 0 && rect.height > 0
+  // Collapse the range back to the document, so that it does not retain the node.
+  range.setStart(document, 0)
+  range.collapse(true)
+  return result
 }
 
 export function elementSafeTagName(element: Element) {
+  const tagName = element.tagName
+  if (typeof tagName === 'string') {
+    // Fast path.
+    // Tag names in html documents are already uppercase. Lowercase names come from
+    // svg/mathml elements and from xml/xhtml documents, and they all start with
+    // a lowercase letter, so uppercasing can be skipped otherwise.
+    const firstCharCode = tagName.charCodeAt(0)
+    if (firstCharCode >= 97 && firstCharCode <= 122) {
+      return tagName.toUpperCase()
+    }
+    return tagName
+  }
   // Named inputs, e.g. <input name=tagName>, will be exposed as fields on the parent <form>
   // and override its properties.
   if (element instanceof HTMLFormElement) {
@@ -170,4 +307,30 @@ export function elementSafeTagName(element: Element) {
   }
   // Elements from the svg namespace do not have uppercase tagName right away.
   return element.tagName.toUpperCase()
+}
+
+let cacheStyle: Map<Element, CSSStyleDeclaration | undefined> | undefined
+let cacheStyleBefore: Map<Element, CSSStyleDeclaration | undefined> | undefined
+let cacheStyleAfter: Map<Element, CSSStyleDeclaration | undefined> | undefined
+let cacheStyleVisibility: Map<Element, boolean> | undefined
+let cacheLabelsByControl: Map<Node, Map<Element, HTMLLabelElement[]>> | undefined
+let cachesCounter = 0
+
+export function beginDOMCaches() {
+  ++cachesCounter
+  cacheStyle ??= new Map()
+  cacheStyleBefore ??= new Map()
+  cacheStyleAfter ??= new Map()
+  cacheStyleVisibility ??= new Map()
+  cacheLabelsByControl ??= new Map()
+}
+
+export function endDOMCaches() {
+  if (!--cachesCounter) {
+    cacheStyle = undefined
+    cacheStyleBefore = undefined
+    cacheStyleAfter = undefined
+    cacheStyleVisibility = undefined
+    cacheLabelsByControl = undefined
+  }
 }

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// copied from https://github.com/microsoft/playwright/blob/4554372e456154d7365b6902ef9f3e1e7de76e94/packages/playwright-core/src/utils/isomorphic/locatorGenerators.ts
+// copied from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/isomorphic/locatorGenerators.ts
 // removed support for all languages except javascript
 
 import { escapeWithQuotes, normalizeEscapedRegexQuotes } from './stringUtils'
@@ -39,11 +39,15 @@ export type LocatorType =
   | 'nth'
   | 'first'
   | 'last'
+  | 'visible'
+  | 'filter-visible'
   | 'has-text'
   | 'has-not-text'
   | 'has'
   | 'hasNot'
   | 'frame'
+  | 'frame-locator'
+  | 'any-frame'
   | 'and'
   | 'or'
   | 'chain'
@@ -54,6 +58,7 @@ interface LocatorOptions {
   attrs?: { name: string; value: string | boolean | number }[]
   exact?: boolean
   name?: string | RegExp
+  description?: string | RegExp
   hasText?: string | RegExp
   hasNotText?: string | RegExp
 }
@@ -67,12 +72,46 @@ export interface LocatorFactory {
   chainLocators: (locators: string[]) => string
 }
 
+export function asLocatorDescription(lang: Language, selector: string): string {
+  try {
+    const parsed = parseSelector(selector)
+    const customDescription = parseCustomDescription(parsed)
+    if (customDescription) {
+      return customDescription
+    }
+    return innerAsLocators(new generators[lang](), parsed, false, 1)[0]
+  } catch (e) {
+    // Tolerate invalid input.
+    return selector
+  }
+}
+
+export function locatorCustomDescription(selector: string): string | undefined {
+  try {
+    const parsed = parseSelector(selector)
+    return parseCustomDescription(parsed)
+  } catch (e) {
+    return undefined
+  }
+}
+
+function parseCustomDescription(parsed: ParsedSelector): string | undefined {
+  const lastPart = parsed.parts[parsed.parts.length - 1]
+  if (lastPart?.name === 'internal:describe') {
+    const description = JSON.parse(lastPart.body as string)
+    if (typeof description === 'string') {
+      return description
+    }
+  }
+  return undefined
+}
+
 export function asLocator(
   lang: Language,
   selector: string,
   isFrameLocator: boolean = false
 ): string {
-  return asLocators(lang, selector, isFrameLocator)[0]
+  return asLocators(lang, selector, isFrameLocator, 1)[0]
 }
 
 function asLocators(
@@ -103,15 +142,16 @@ function innerAsLocators(
   maxOutputSize = 20
 ): string[] {
   const parts = [...parsed.parts]
-  // frameLocator('iframe').first is actually "iframe >> nth=0 >> internal:control=enter-frame"
-  // To make it easier to parse, we turn it into "iframe >> internal:control=enter-frame >> nth=0"
-  for (let index = 0; index < parts.length - 1; index++) {
+  // DIVERGENCE(playwright): `frameLocator(selector)` is preferred over `locator(selector).contentFrame()`.
+  // frameLocator('iframe').first() is actually "iframe >> nth=0 >> internal:control=enter-frame",
+  // so turn it into "iframe >> internal:control=enter-frame >> nth=0" to generate it.
+  for (let index = 1; index < parts.length - 1; index++) {
     if (
       parts[index].name === 'nth' &&
+      ['xpath', 'css'].includes(parts[index - 1].name) &&
       parts[index + 1].name === 'internal:control' &&
       (parts[index + 1].body as string) === 'enter-frame'
     ) {
-      // Swap nth and enter-frame.
       const [nth] = parts.splice(index, 1)
       parts.splice(index + 1, 0, nth)
     }
@@ -124,6 +164,9 @@ function innerAsLocators(
     const base = nextBase
     nextBase = 'locator'
 
+    if (part.name === 'internal:describe') {
+      continue
+    }
     if (part.name === 'nth') {
       if (part.body === '0') {
         tokens.push([
@@ -138,6 +181,18 @@ function innerAsLocators(
       } else {
         tokens.push([factory.generateLocator(base, 'nth', part.body as string)])
       }
+      continue
+    }
+    if (part.name === 'visible') {
+      const tokenList: string[] = []
+      if (part.body === 'true') {
+        tokenList.push(factory.generateLocator(base, 'visible', ''))
+      }
+      tokenList.push(
+        factory.generateLocator(base, 'filter-visible', part.body as string),
+        factory.generateLocator(base, 'default', `visible=${part.body}`)
+      )
+      tokens.push(tokenList)
       continue
     }
     if (part.name === 'internal:text') {
@@ -224,9 +279,20 @@ function innerAsLocators(
       const attrSelector = parseAttributeSelector(part.body as string, true)
       const options: LocatorOptions = { attrs: [] }
       for (const attr of attrSelector.attributes) {
-        if (attr.name === 'name') {
-          options.exact = attr.caseSensitive
-          options.name = attr.value
+        if (attr.name === 'name' || attr.name === 'description') {
+          // Only string values carry exactness, regular expressions are used as is.
+          if (typeof attr.value === 'string') {
+            if (
+              options.exact !== undefined &&
+              options.exact !== attr.caseSensitive
+            ) {
+              throw new Error(
+                `Conflicting exactness in internal:role selector: ${stringifySelector({ parts: [part] })}`
+              )
+            }
+            options.exact = attr.caseSensitive
+          }
+          options[attr.name] = attr.value
         } else {
           if (attr.name === 'level' && typeof attr.value === 'string') {
             attr.value = +attr.value
@@ -266,25 +332,49 @@ function innerAsLocators(
         continue
       }
     }
-
-    let locatorType: LocatorType = 'default'
-
-    const nextPart = parts[index + 1]
-    if (
-      nextPart &&
-      nextPart.name === 'internal:control' &&
-      (nextPart.body as string) === 'enter-frame'
-    ) {
-      locatorType = 'frame'
+    if (part.name === 'internal:control' && (part.body as string) === 'any-frame') {
+      tokens.push([factory.generateLocator(base, 'any-frame', '')])
       nextBase = 'frame-locator'
-      index++
+      continue
+    }
+    if (
+      part.name === 'internal:control' &&
+      (part.body as string) === 'enter-frame'
+    ) {
+      // transform last tokens from `${selector}` into `frameLocator(${selector})` and `${selector}.contentFrame()`
+      const lastTokens = tokens[tokens.length - 1]
+      const lastPart = parts[index - 1]
+
+      const transformed = lastTokens.map((token) =>
+        factory.chainLocators([token, factory.generateLocator(base, 'frame', '')])
+      )
+      if (['xpath', 'css'].includes(lastPart.name)) {
+        // DIVERGENCE(playwright): `frameLocator` goes first, so `asLocator` prints it.
+        transformed.unshift(
+          factory.generateLocator(
+            base,
+            'frame-locator',
+            stringifySelector({ parts: [lastPart] })
+          ),
+          factory.generateLocator(
+            base,
+            'frame-locator',
+            stringifySelector({ parts: [lastPart] }, true)
+          )
+        )
+      }
+
+      lastTokens.splice(0, lastTokens.length, ...transformed)
+      nextBase = 'frame-locator'
+      continue
     }
 
+    const nextPart = parts[index + 1]
+
     const selectorPart = stringifySelector({ parts: [part] })
-    const locatorPart = factory.generateLocator(base, locatorType, selectorPart)
+    const locatorPart = factory.generateLocator(base, 'default', selectorPart)
 
     if (
-      locatorType === 'default' &&
       nextPart &&
       ['internal:has-text', 'internal:has-not-text'].includes(nextPart.name)
     ) {
@@ -328,11 +418,7 @@ function innerAsLocators(
         { parts: [part] },
         /* forceEngineName */ true
       )
-      locatorPartWithEngine = factory.generateLocator(
-        base,
-        locatorType,
-        selectorPart
-      )
+      locatorPartWithEngine = factory.generateLocator(base, 'default', selectorPart)
     }
 
     tokens.push([locatorPart, locatorPartWithEngine].filter(Boolean) as string[])
@@ -352,7 +438,7 @@ function combineTokens(
   const visit = (index: number) => {
     if (index === tokens.length) {
       result.push(factory.chainLocators(currentTokens))
-      return currentTokens.length < maxOutputSize
+      return result.length < maxOutputSize
     }
     for (const taken of tokens[index]) {
       currentTokens[index] = taken
@@ -369,7 +455,7 @@ function combineTokens(
 
 function detectExact(text: string): { exact?: boolean; text: string | RegExp } {
   let exact = false
-  const match = text.match(/^\/(.*)\/([igm]*)$/)
+  const match = text.match(/^\/(.*)\/([dgimsuvy]*)$/)
   if (match) {
     return { text: new RegExp(match[1], match[2]) }
   }
@@ -404,23 +490,41 @@ export class JavaScriptLocatorFactory implements LocatorFactory {
           return `locator(${this.quote(body as string)}, { hasNotText: ${this.toHasText(options.hasNotText)} })`
         }
         return `locator(${this.quote(body as string)})`
-      case 'frame':
+      case 'frame-locator':
         return `frameLocator(${this.quote(body as string)})`
+      case 'frame':
+        return `contentFrame()`
+      case 'any-frame':
+        return `frameLocator()`
       case 'nth':
         return `nth(${body})`
       case 'first':
         return `first()`
       case 'last':
         return `last()`
+      case 'visible':
+        return `visible()`
+      case 'filter-visible':
+        return `filter({ visible: ${body === 'true' ? 'true' : 'false'} })`
       case 'role': {
         const attrs: string[] = []
         if (isRegExp(options.name)) {
           attrs.push(`name: ${this.regexToSourceString(options.name)}`)
         } else if (typeof options.name === 'string') {
           attrs.push(`name: ${this.quote(options.name)}`)
-          if (options.exact != null && Ivya.options.exact !== options.exact) {
-            attrs.push(`exact: ${options.exact}`)
-          }
+        }
+        if (isRegExp(options.description)) {
+          attrs.push(`description: ${this.regexToSourceString(options.description)}`)
+        } else if (typeof options.description === 'string') {
+          attrs.push(`description: ${this.quote(options.description)}`)
+        }
+        if (
+          options.exact != null &&
+          Ivya.options.exact !== options.exact &&
+          (typeof options.name === 'string' ||
+            typeof options.description === 'string')
+        ) {
+          attrs.push(`exact: ${options.exact}`)
         }
         for (const { name, value } of options.attrs!) {
           attrs.push(
