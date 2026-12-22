@@ -34,7 +34,12 @@ export type Range = [number, number, number]
 // ---------------------------------------------------------------------------
 
 export class Scalar<T = unknown> {
+  static readonly QUOTE_DOUBLE = 'QUOTE_DOUBLE'
+  static readonly QUOTE_SINGLE = 'QUOTE_SINGLE'
+
   value: T
+  /** Set only for quoted strings. */
+  type?: string
   range: [number, number, number]
   constructor(value: T, range: [number, number, number] = [0, 0, 0]) {
     this.value = value
@@ -531,7 +536,9 @@ class Parser {
       } else if (ch === '"') {
         // End of string
         const end = offset + i + 1
-        return new Scalar<string>(result, [offset, end, lineEnd])
+        const scalar = new Scalar<string>(result, [offset, end, lineEnd])
+        scalar.type = Scalar.QUOTE_DOUBLE
+        return scalar
       } else {
         result += ch
       }

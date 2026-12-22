@@ -91,15 +91,10 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 1,
             "name": "Hello",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
         ],
@@ -117,10 +112,6 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
@@ -128,7 +119,6 @@ describe('basic', () => {
             "props": {
               "url": "/foo",
             },
-            "receivesPointerEvents": true,
             "role": "link",
           },
         ],
@@ -162,10 +152,6 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "X",
             ],
@@ -174,7 +160,6 @@ describe('basic', () => {
             "name": "Close",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -192,16 +177,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Warning!",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "alert",
           },
         ],
@@ -219,16 +199,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Visible",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -263,45 +238,36 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": true,
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
+            "invalid": false,
             "name": "A",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "checkbox",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": false,
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
+            "invalid": false,
             "name": "B",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "checkbox",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": "mixed",
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
+            "invalid": false,
             "name": "C",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "checkbox",
           },
         ],
@@ -321,43 +287,28 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   "One",
                 ],
                 "level": 0,
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "listitem",
               },
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   "Two",
                 ],
                 "level": 0,
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "listitem",
               },
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "list",
           },
         ],
@@ -380,15 +331,12 @@ describe('basic', () => {
         "captured": [
           "Name",
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "Name",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -410,16 +358,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "hello",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -443,16 +386,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "hello world",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "list",
           },
         ],
@@ -507,16 +445,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Line 1 Line 2 Line 3",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -535,16 +468,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Visible",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -565,16 +493,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Visible",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -596,10 +519,6 @@ describe('basic', () => {
         "captured": [
           "HelloWorld",
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "X",
             ],
@@ -608,7 +527,6 @@ describe('basic', () => {
             "name": "Hello World",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -628,14 +546,9 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "name": "Logo",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "img",
           },
         ],
@@ -655,14 +568,9 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "main",
           },
         ],
@@ -690,110 +598,77 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": false,
             "children": [],
             "disabled": undefined,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "radio",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "Submit",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "Reset",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "Submit",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "50",
             ],
             "disabled": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "slider",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "searchbox",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": false,
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "checkbox",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -819,31 +694,23 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "checked": false,
                 "children": [],
                 "disabled": undefined,
                 "name": "A",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "option",
                 "selected": true,
               },
             ],
             "disabled": undefined,
             "expanded": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "combobox",
           },
         ],
@@ -863,15 +730,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -890,16 +754,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "content",
             ],
             "name": "S",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "region",
           },
         ],
@@ -939,34 +798,19 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   {
-                    "box": {
-                      "inline": false,
-                      "visible": true,
-                    },
                     "children": [
                       {
-                        "box": {
-                          "inline": false,
-                          "visible": true,
-                        },
                         "children": [],
                         "disabled": undefined,
                         "expanded": undefined,
+                        "invalid": false,
                         "name": "H",
                         "props": {},
-                        "receivesPointerEvents": true,
+                        "required": false,
                         "role": "columnheader",
                         "selected": false,
                       },
@@ -976,37 +820,22 @@ describe('basic', () => {
                     "level": 0,
                     "name": "H",
                     "props": {},
-                    "receivesPointerEvents": true,
                     "role": "row",
                     "selected": false,
                   },
                 ],
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "rowgroup",
               },
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   {
-                    "box": {
-                      "inline": false,
-                      "visible": true,
-                    },
                     "children": [
                       {
-                        "box": {
-                          "inline": false,
-                          "visible": true,
-                        },
                         "children": [],
                         "name": "D",
                         "props": {},
-                        "receivesPointerEvents": true,
                         "role": "cell",
                       },
                     ],
@@ -1015,37 +844,22 @@ describe('basic', () => {
                     "level": 0,
                     "name": "D",
                     "props": {},
-                    "receivesPointerEvents": true,
                     "role": "row",
                     "selected": false,
                   },
                 ],
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "rowgroup",
               },
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   {
-                    "box": {
-                      "inline": false,
-                      "visible": true,
-                    },
                     "children": [
                       {
-                        "box": {
-                          "inline": false,
-                          "visible": true,
-                        },
                         "children": [],
                         "name": "F",
                         "props": {},
-                        "receivesPointerEvents": true,
                         "role": "cell",
                       },
                     ],
@@ -1054,20 +868,17 @@ describe('basic', () => {
                     "level": 0,
                     "name": "F",
                     "props": {},
-                    "receivesPointerEvents": true,
                     "role": "row",
                     "selected": false,
                   },
                 ],
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "rowgroup",
               },
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "table",
           },
         ],
@@ -1108,156 +919,96 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "article",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "complementary",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "dialog",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "name": "L",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "group",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "contentinfo",
           },
           "x",
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "banner",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "separator",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "main",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "x",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "navigation",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   "x",
                 ],
                 "level": 0,
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "listitem",
               },
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "list",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "progressbar",
           },
         ],
@@ -1288,16 +1039,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "content",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "alert",
           },
         ],
@@ -1316,17 +1062,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "Click",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -1351,73 +1092,48 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": true,
             "expanded": undefined,
             "name": "X",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": true,
             "name": "X",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": false,
             "name": "X",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "X",
             "pressed": true,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "X",
             "pressed": "mixed",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -1444,30 +1160,20 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": true,
             "expanded": undefined,
             "name": "A",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "B",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -1488,32 +1194,15 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   {
-                    "box": {
-                      "inline": false,
-                      "visible": true,
-                    },
                     "children": [
                       {
-                        "box": {
-                          "inline": false,
-                          "visible": true,
-                        },
                         "children": [],
                         "name": "X",
                         "props": {},
-                        "receivesPointerEvents": true,
                         "role": "cell",
                       },
                     ],
@@ -1522,20 +1211,17 @@ describe('basic', () => {
                     "level": 0,
                     "name": "X",
                     "props": {},
-                    "receivesPointerEvents": true,
                     "role": "row",
                     "selected": true,
                   },
                 ],
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "rowgroup",
               },
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "table",
           },
         ],
@@ -1564,75 +1250,45 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 1,
             "name": "x",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 2,
             "name": "x",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 3,
             "name": "x",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 4,
             "name": "x",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 5,
             "name": "x",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "level": 6,
             "name": "x",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "heading",
           },
         ],
@@ -1656,17 +1312,14 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "hello world",
             ],
             "disabled": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -1687,30 +1340,22 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": true,
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "checkbox",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "checked": true,
             "children": [],
             "disabled": undefined,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "radio",
           },
         ],
@@ -1730,17 +1375,14 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Before",
             ],
             "disabled": undefined,
+            "invalid": false,
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -1760,15 +1402,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "Enter name",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -1788,15 +1427,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "Name",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
         ],
@@ -1817,16 +1453,11 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "Visible",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -1851,17 +1482,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "foo",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -1890,17 +1516,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "foo",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -1929,17 +1550,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "pre",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -1968,10 +1584,6 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
@@ -1979,7 +1591,6 @@ describe('basic', () => {
             "props": {
               "url": "about:blank",
             },
-            "receivesPointerEvents": true,
             "role": "link",
           },
         ],
@@ -2002,29 +1613,19 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   "Owned",
                 ],
                 "level": 0,
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "listitem",
               },
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "list",
           },
         ],
@@ -2050,28 +1651,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               {
-                "box": {
-                  "inline": false,
-                  "visible": true,
-                },
                 "children": [
                   {
-                    "box": {
-                      "inline": false,
-                      "visible": true,
-                    },
                     "children": [
                       {
-                        "box": {
-                          "inline": false,
-                          "visible": true,
-                        },
                         "children": [],
                         "disabled": undefined,
                         "expanded": undefined,
@@ -2079,27 +1664,17 @@ describe('basic', () => {
                         "props": {
                           "url": "/a",
                         },
-                        "receivesPointerEvents": true,
                         "role": "link",
                       },
                     ],
                     "level": 0,
                     "name": "",
                     "props": {},
-                    "receivesPointerEvents": true,
                     "role": "listitem",
                   },
                   {
-                    "box": {
-                      "inline": false,
-                      "visible": true,
-                    },
                     "children": [
                       {
-                        "box": {
-                          "inline": false,
-                          "visible": true,
-                        },
                         "children": [],
                         "disabled": undefined,
                         "expanded": undefined,
@@ -2107,26 +1682,22 @@ describe('basic', () => {
                         "props": {
                           "url": "/b",
                         },
-                        "receivesPointerEvents": true,
                         "role": "link",
                       },
                     ],
                     "level": 0,
                     "name": "",
                     "props": {},
-                    "receivesPointerEvents": true,
                     "role": "listitem",
                   },
                 ],
                 "name": "",
                 "props": {},
-                "receivesPointerEvents": true,
                 "role": "list",
               },
             ],
             "name": "Main",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "navigation",
           },
         ],
@@ -2158,29 +1729,21 @@ describe('basic', () => {
         "captured": [
           "User",
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
+            "invalid": false,
             "name": "User",
             "props": {},
-            "receivesPointerEvents": true,
+            "required": false,
             "role": "textbox",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "Go",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -2200,17 +1763,12 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
             "name": "X",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],
@@ -2229,16 +1787,11 @@ describe('basic', () => {
         "captured": [
           "Hello",
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "World",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -2257,10 +1810,6 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": undefined,
@@ -2268,7 +1817,6 @@ describe('basic', () => {
             "props": {
               "url": "/foo",
             },
-            "receivesPointerEvents": true,
             "role": "link",
           },
         ],
@@ -2297,94 +1845,59 @@ describe('basic', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "one: two",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               ""quoted"",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "#comment",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "@at",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "[bracket]",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "true",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [
               "123",
             ],
             "name": "",
             "props": {},
-            "receivesPointerEvents": true,
             "role": "paragraph",
           },
         ],
@@ -2486,6 +1999,7 @@ describe('parseAriaTemplate', () => {
         "name": undefined,
         "props": {
           "url": {
+            "literal": false,
             "normalized": "/.*example.com/",
             "raw": "/.*example.com/",
           },
@@ -4170,31 +3684,21 @@ describe('aria-expanded', () => {
       {
         "captured": [
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": false,
             "name": "b",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
           {
-            "box": {
-              "inline": false,
-              "visible": true,
-            },
             "children": [],
             "disabled": undefined,
             "expanded": true,
             "name": "c",
             "pressed": false,
             "props": {},
-            "receivesPointerEvents": true,
             "role": "button",
           },
         ],

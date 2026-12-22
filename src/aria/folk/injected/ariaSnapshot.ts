@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Forked from vendor/playwright/packages/injected/src/ariaSnapshot.ts
+// Forked from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/injected/src/ariaSnapshot.ts
 // Stripped: AI-mode features (refs, cursor, compareSnapshots, filterSnapshotDiff,
 //           convertToBestGuessRegex, textContributesInfo, AriaTreeOptions modes
 //           other than 'expect'). Only 'expect' mode is supported.
@@ -23,10 +23,7 @@ import type * as aria from '../isomorphic/ariaSnapshot'
 import { yamlEscapeValueIfNeeded } from '../isomorphic/yaml'
 import { getElementComputedStyle } from '../../../domUtils'
 import * as roleUtils from '../../../roleUtils'
-import { normalizeWhiteSpace } from '../../../stringUtils'
-
-// Stub box for expect mode — visibility/cursor/inline are not used for matching.
-const defaultBox: aria.AriaBox = { visible: true, inline: false }
+import { normalizeWhiteSpace, truncateDataUrl } from '../../../stringUtils'
 
 // ---------------------------------------------------------------------------
 // capture – DOM -> AriaNode tree
@@ -40,8 +37,6 @@ export function generateAriaTree(rootElement: Element): aria.AriaNode {
     name: '',
     children: [],
     props: {},
-    box: defaultBox,
-    receivesPointerEvents: true,
   }
 
   const visit = (
@@ -54,6 +49,8 @@ export function generateAriaTree(rootElement: Element): aria.AriaNode {
 
     if (node.nodeType === Node.TEXT_NODE && node.nodeValue) {
       if (!parentElementVisible) return
+      // Text nodes that are not rendered are neither visible nor exposed to aria.
+      if (roleUtils.isTextNodeNotRendered(node as Text)) return
 
       const text = node.nodeValue
       // <textarea>AAA</textarea> should not report AAA as a child of the textarea.
@@ -126,7 +123,7 @@ export function generateAriaTree(rootElement: Element): aria.AriaNode {
 
     if (ariaNode.role === 'link' && element.hasAttribute('href')) {
       const href = element.getAttribute('href')!
-      ariaNode.props.url = href
+      ariaNode.props.url = truncateDataUrl(href)
     }
 
     if (
@@ -163,8 +160,6 @@ function toAriaNode(element: Element): aria.AriaNode | null {
     name,
     children: [],
     props: {},
-    box: defaultBox,
-    receivesPointerEvents: true,
   }
 
   if (roleUtils.kAriaCheckedRoles.includes(role))
@@ -173,8 +168,13 @@ function toAriaNode(element: Element): aria.AriaNode | null {
   if (roleUtils.kAriaDisabledRoles.includes(role))
     result.disabled = roleUtils.getAriaDisabled(element) || undefined
 
-  if (roleUtils.kAriaExpandedRoles.includes(role)) {
+  if (roleUtils.kAriaExpandedRoles.includes(role))
     result.expanded = roleUtils.getAriaExpanded(element)
+
+  if (roleUtils.kAriaInvalidRoles.includes(role)) {
+    const invalid = roleUtils.getAriaInvalid(element)
+    result.invalid =
+      invalid === 'false' ? false : invalid === 'true' ? true : invalid
   }
 
   if (roleUtils.kAriaLevelRoles.includes(role))
@@ -182,6 +182,9 @@ function toAriaNode(element: Element): aria.AriaNode | null {
 
   if (roleUtils.kAriaPressedRoles.includes(role))
     result.pressed = roleUtils.getAriaPressed(element)
+
+  if (roleUtils.kAriaRequiredRoles.includes(role))
+    result.required = roleUtils.getAriaRequired(element)
 
   if (roleUtils.kAriaSelectedRoles.includes(role))
     result.selected = roleUtils.getAriaSelected(element)
@@ -262,10 +265,21 @@ export function renderAriaProps(
   if (props.expanded === false && options?.renderExpandedFalse) {
     s += ' [expanded=false]'
   }
+  if (props.invalid === true) s += ' [invalid]'
+  else if (props.invalid) s += ` [invalid=${props.invalid}]`
   if (props.pressed === true) s += ' [pressed]'
   if (props.pressed === 'mixed') s += ' [pressed=mixed]'
+  if (props.required) s += ' [required]'
   if (props.selected) s += ' [selected]'
   return s
+}
+
+// A literal value that looks like /regex/ must stay quoted, otherwise it would be
+// parsed back as a regular expression.
+export function renderPropValue(value: string): string {
+  return value.startsWith('/') && value.endsWith('/') && value.length > 1
+    ? JSON.stringify(value)
+    : yamlEscapeValueIfNeeded(value)
 }
 
 export function createAriaKey(ariaNode: aria.AriaNode): string {
@@ -296,7 +310,7 @@ export function renderNodeLines(
   } else {
     lines.push(`${indent}- ${key}:`)
     for (const [name, value] of Object.entries(node.props))
-      lines.push(`${indent}  - /${name}: ${yamlEscapeValueIfNeeded(value)}`)
+      lines.push(`${indent}  - /${name}: ${renderPropValue(value)}`)
 
     for (const child of node.children) {
       if (typeof child === 'string') {
