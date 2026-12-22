@@ -8,6 +8,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { server } from 'vitest/browser'
 import { asLocator, getByRoleSelector, getByTestIdSelector, Ivya } from '../src'
 import {
+  generateAriaTree,
+  matchAriaTree,
+  parseAriaTemplate,
+  renderAriaTree,
+} from '../src/aria'
+import {
   getAriaExpanded,
   getAriaRole,
   getElementAccessibleDescription,
@@ -234,5 +240,92 @@ describe('selector generator', () => {
   test('ignores icon font names', () => {
     render(`<style>button::before { content: "\uE000" }</style><button></button>`)
     expect(ivya.generateSelectorSimple($('button'))).toBe('internal:role=button')
+  })
+})
+
+describe('aria snapshot', () => {
+  function capture(html: string) {
+    render(html)
+    return generateAriaTree(document.body)
+  }
+
+  test('invalid and required', () => {
+    const tree = capture(`
+      <input aria-label="A" required aria-invalid="true">
+      <input aria-label="B" aria-invalid="spelling">
+    `)
+    expect(`\n${renderAriaTree(tree)}\n`).toMatchInlineSnapshot(`
+      "
+      - textbox "A" [invalid] [required]
+      - textbox "B" [invalid=spelling]
+      "
+    `)
+
+    const matching = '- textbox "A" [invalid] [required]'
+    expect(matchAriaTree(tree, parseAriaTemplate(matching))).toEqual({
+      pass: true,
+      resolved: matching,
+    })
+    // Attributes missing from the template are not asserted.
+    expect(matchAriaTree(tree, parseAriaTemplate('- textbox "A"')).pass).toBe(true)
+    expect(
+      matchAriaTree(tree, parseAriaTemplate('- textbox "B" [required]')).pass
+    ).toBe(false)
+  })
+
+  test('explicit empty name', () => {
+    const template = parseAriaTemplate('- button ""')
+    expect(matchAriaTree(capture('<button>Save</button>'), template).pass).toBe(
+      false
+    )
+    expect(matchAriaTree(capture('<button></button>'), template)).toEqual({
+      pass: true,
+      resolved: '- button ""',
+    })
+  })
+
+  test('quoted /url: is a literal', () => {
+    const literal = '- link "Docs":\n  - /url: "/docs/"'
+    const tree = capture('<a href="/docs/">Docs</a>')
+    expect(renderAriaTree(tree)).toBe(literal)
+    expect(matchAriaTree(tree, parseAriaTemplate(literal))).toEqual({
+      pass: true,
+      resolved: literal,
+    })
+    const other = capture('<a href="/other/docs/">Docs</a>')
+    expect(matchAriaTree(other, parseAriaTemplate(literal)).pass).toBe(false)
+    // Not quoted, so it is a regular expression.
+    const regex = '- link "Docs":\n  - /url: /docs/'
+    expect(matchAriaTree(other, parseAriaTemplate(regex)).pass).toBe(true)
+  })
+
+  test('unknown property', () => {
+    expect(() => parseAriaTemplate('- link:\n  - /href: foo')).toThrow(
+      'Unknown property "/href"'
+    )
+  })
+
+  test('data urls are truncated', () => {
+    const tree = capture('<a href="data:text/plain;base64,AAAA">File</a>')
+    expect(renderAriaTree(tree)).toContain('/url: data:text/plain;base64,…')
+  })
+
+  test('text that is not rendered is skipped', () => {
+    const tree = capture('<details><summary>Title</summary>Closed</details>')
+    expect(renderAriaTree(tree)).not.toContain('Closed')
+  })
+
+  // Released WebKit reports <optgroup> as not visible.
+  test.skipIf(server.browser === 'webkit')('optgroup content', () => {
+    const tree = capture(
+      '<select size="3"><optgroup label="Sizes"><option>Small</option></optgroup></select>'
+    )
+    expect(`\n${renderAriaTree(tree)}\n`).toMatchInlineSnapshot(`
+      "
+      - listbox:
+        - group "Sizes":
+          - option "Small"
+      "
+    `)
   })
 })

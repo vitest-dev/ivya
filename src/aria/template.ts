@@ -5,7 +5,7 @@
 // they never re-serialize templates.
 // ---------------------------------------------------------------------------
 
-import { renderAriaProps } from './folk/injected/ariaSnapshot'
+import { renderAriaProps, renderPropValue } from './folk/injected/ariaSnapshot'
 import { cachedRegex } from './folk/isomorphic/ariaSnapshot'
 import { yamlEscapeValueIfNeeded } from './folk/isomorphic/yaml'
 import type {
@@ -17,6 +17,7 @@ import type {
 
 export function formatTextValue(tv: AriaTextValue): string {
   if (cachedRegex(tv)) return `/${tv.raw.slice(1, -1)}/`
+  if (tv.literal) return renderPropValue(tv.normalized)
   return yamlEscapeValueIfNeeded(tv.normalized)
 }
 

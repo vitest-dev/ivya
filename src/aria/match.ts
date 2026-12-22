@@ -1,4 +1,4 @@
-import { renderNodeLines } from './folk/injected/ariaSnapshot'
+import { renderNodeLines, renderPropValue } from './folk/injected/ariaSnapshot'
 import {
   matchesNode,
   matchesTextValue,
@@ -172,7 +172,8 @@ function renderResolvedKey(node: AriaNode, template: AriaTemplateRoleNode): stri
   ) {
     key += ` ${formatNameValue(template.name)}`
   } else {
-    if (node.name) {
+    // `""` in the template explicitly asserts an empty name, so keep it.
+    if (node.name || template.name === '') {
       key += ` ${JSON.stringify(node.name)}`
     }
   }
@@ -190,9 +191,15 @@ function renderResolvedKey(node: AriaNode, template: AriaTemplateRoleNode): stri
     if (node.expanded === true) key += ' [expanded]'
     else if (node.expanded === false) key += ' [expanded=false]'
   }
+  if (template.invalid !== undefined && node.invalid) {
+    key += node.invalid === true ? ' [invalid]' : ` [invalid=${node.invalid}]`
+  }
   if (template.pressed !== undefined) {
     if (node.pressed === true) key += ' [pressed]'
     else if (node.pressed === 'mixed') key += ' [pressed=mixed]'
+  }
+  if (template.required !== undefined && node.required) {
+    key += ' [required]'
   }
   if (template.selected !== undefined && node.selected) {
     key += ' [selected]'
@@ -408,7 +415,7 @@ function mergeNode(
       const display =
         matched && tmplVal && cachedRegex(tmplVal)
           ? formatTextValue(tmplVal)
-          : nodeVal
+          : renderPropValue(nodeVal)
       resolvedPseudo.push(`${indent}  - /${prop}: ${display}`)
     }
   }

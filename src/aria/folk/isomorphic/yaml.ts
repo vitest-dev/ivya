@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Forked from https://github.com/microsoft/playwright/blob/v1.58.2/packages/playwright-core/src/utils/isomorphic/yaml.ts
+// Forked from https://github.com/microsoft/playwright/blob/3e38e4b306c5b944b6efe854ab6c9c9a2f94b52a/packages/isomorphic/yaml.ts
 
 export function yamlEscapeKeyIfNeeded(str: string): string {
   if (!yamlStringNeedsQuotes(str)) return str
@@ -62,10 +62,12 @@ function yamlStringNeedsQuotes(str: string): boolean {
   if (/^\[/.test(str)) return true
   if (
     !isNaN(Number(str)) ||
-    ['y', 'n', 'yes', 'no', 'true', 'false', 'on', 'off', 'null'].includes(
+    ['y', 'n', 'yes', 'no', 'true', 'false', 'on', 'off', 'null', '~'].includes(
       str.toLowerCase()
     )
   )
     return true
+  // YAML special float values: .inf, -.inf, .nan and their case variants
+  if (/^[-+]?\.(inf|nan)$/i.test(str)) return true
   return false
 }
